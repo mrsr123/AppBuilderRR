@@ -89,6 +89,7 @@ fun GlassCard(
         modifier = modifier,
         shape = RoundedCornerShape(cornerRadius),
         color = Color.White.copy(alpha = 0.07f),
+        contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
         border = BorderStroke(
             width = 1.dp,
             brush = Brush.linearGradient(

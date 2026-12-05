@@ -114,12 +114,14 @@ class GeminiService {
 
     private fun callGeminiJson(apiKey: String, model: String, prompt: String): Result<GeneratedAppResult> {
         return try {
-            val cleanModel = model.trim().ifEmpty { "gemini-2.5-flash" }
-            val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/$cleanModel:generateContent?key=$apiKey"
+            val cleanKey = apiKey.replace(Regex("\\s+"), "")
+            val cleanModel = model.trim().ifEmpty { "gemini-flash-latest" }
+            val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/$cleanModel:generateContent"
             val url = URL(endpoint)
             val conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                setRequestProperty("X-goog-api-key", cleanKey)
                 connectTimeout = 30_000
                 readTimeout = 90_000
                 doOutput = true

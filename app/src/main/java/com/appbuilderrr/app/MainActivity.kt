@@ -73,6 +73,7 @@ private fun AppBuilderRRRoot(viewModel: AppBuilderViewModel = viewModel()) {
     GlassBackground {
         Scaffold(
             containerColor = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onBackground,
             bottomBar = {
                 Surface(
                     modifier = Modifier

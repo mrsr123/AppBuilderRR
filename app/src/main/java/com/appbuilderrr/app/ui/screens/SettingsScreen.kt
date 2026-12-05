@@ -1,5 +1,6 @@
 package com.appbuilderrr.app.ui.screens
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -60,8 +61,11 @@ fun SettingsScreen(viewModel: AppBuilderViewModel) {
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("gemini-2.5-flash", "gemini-2.5-pro").forEach { model ->
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf("gemini-flash-latest", "gemini-2.5-flash", "gemini-2.5-pro").forEach { model ->
                         FilterChip(
                             selected = geminiModel == model,
                             onClick = { geminiModel = model },

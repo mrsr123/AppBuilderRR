@@ -5,7 +5,7 @@ import android.content.SharedPreferences
 
 data class BuilderSettings(
     val geminiApiKey: String = "",
-    val geminiModel: String = "gemini-2.5-flash",
+    val geminiModel: String = "gemini-flash-latest",
     val githubToken: String = "",
     val githubRepo: String = "",
     val githubBranch: String = "main"
