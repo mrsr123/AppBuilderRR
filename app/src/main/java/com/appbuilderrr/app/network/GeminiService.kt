@@ -15,6 +15,11 @@ enum class InputMode {
     HTML
 }
 
+data class GeneratedAppResult(
+    val kotlinCode: String,
+    val previewHtml: String
+)
+
 class GeminiService {
 
     suspend fun generateKotlinApp(
@@ -25,33 +30,37 @@ class GeminiService {
         inputMode: InputMode,
         userInput: String,
         primaryColorHex: String
-    ): Result<String> = withContext(Dispatchers.IO) {
+    ): Result<GeneratedAppResult> = withContext(Dispatchers.IO) {
         if (apiKey.isBlank()) {
-            return@withContext Result.failure(IllegalArgumentException("Gemini API Key সেট করা নেই। Settings ট্যাবে গিয়ে Key দিন।"))
+            return@withContext Result.failure(
+                IllegalArgumentException("Gemini API Key সেট করা নেই। Settings ট্যাবে গিয়ে Key দিন।")
+            )
         }
 
         val modeInstruction = when (inputMode) {
             InputMode.PROMPT -> """
                 The user has provided a natural language description (in Bangla or English) of the Android app they want.
                 Design a rich, polished, interactive, and complete Android native UI + logic in Jetpack Compose.
+                Also create an interactive, mobile-responsive HTML/CSS/JS preview (`previewHtml`) that visually mirrors the exact same app UI, colors, Bangla/English text, and interactive behavior so the user can test it live in-app.
             """.trimIndent()
 
             InputMode.HTML -> """
                 The user has provided HTML/CSS/JS code.
-                DO NOT use WebView! Transpile and convert the HTML/CSS layout, colors, cards, forms, buttons, lists, and interactive JS logic into 100% pure native Jetpack Compose (Material 3) components and Kotlin state.
+                DO NOT use WebView in `kotlinCode`! Transpile and convert the HTML/CSS layout, colors, cards, forms, buttons, lists, and interactive JS logic into 100% pure native Jetpack Compose (Material 3) components and Kotlin state.
+                For `previewHtml`, return a complete, mobile-friendly HTML5 document representing that HTML app cleanly.
             """.trimIndent()
         }
 
         val prompt = """
             You are an expert Android Kotlin & Jetpack Compose engineer.
-            Generate a SINGLE complete, compilable `MainActivity.kt` file for a native Android app.
+            Return a JSON object with EXACTLY two string fields: "kotlinCode" and "previewHtml".
 
             $modeInstruction
 
-            Constraints (MUST FOLLOW STRICTLY):
-            1. Package name MUST be exactly: `package $packageName`
-            2. App name: "$appName", Primary accent color hex: $primaryColorHex
-            3. Output ONLY valid Kotlin source code for `MainActivity.kt`. Do NOT include markdown fences (```), explanations, or extra text.
+            Constraints for "kotlinCode" (MUST FOLLOW STRICTLY):
+            1. Complete, compilable `MainActivity.kt` file.
+            2. Package name MUST be exactly: `package $packageName`
+            3. App name: "$appName", Primary accent color hex: $primaryColorHex
             4. Only use standard libraries included in our template:
                - `androidx.activity.ComponentActivity`, `androidx.activity.compose.setContent`, `androidx.activity.enableEdgeToEdge`
                - `androidx.compose.foundation.*`, `androidx.compose.foundation.layout.*`, `androidx.compose.foundation.lazy.*`
@@ -62,13 +71,15 @@ class GeminiService {
                - `kotlinx.coroutines.*`, `java.util.*`
             5. Do NOT import third-party libraries (no Retrofit, no Hilt, no Coil, no Navigation Compose, no R class references).
             6. Make sure all state, button clicks, dialogs, tabs, or calculations actually work cleanly.
-            7. Support Bangla and English text seamlessly if the user prompt uses Bangla.
+
+            Constraints for "previewHtml":
+            - A single self-contained HTML5 document (`<!DOCTYPE html><html>...</html>`) with modern dark/glassmorphic mobile styling matching accent color $primaryColorHex and interactive JS so the user can tap buttons and test the app inside the mobile preview frame.
 
             User Input:
             $userInput
         """.trimIndent()
 
-        callGemini(apiKey, model, prompt)
+        callGeminiJson(apiKey, model, prompt)
     }
 
     suspend fun refineKotlinApp(
@@ -76,7 +87,7 @@ class GeminiService {
         model: String,
         currentCode: String,
         instruction: String
-    ): Result<String> = withContext(Dispatchers.IO) {
+    ): Result<GeneratedAppResult> = withContext(Dispatchers.IO) {
         if (apiKey.isBlank()) {
             return@withContext Result.failure(IllegalArgumentException("Gemini API Key সেট করা নেই।"))
         }
@@ -84,11 +95,12 @@ class GeminiService {
         val prompt = """
             You are an expert Android Kotlin & Jetpack Compose engineer.
             Update the following `MainActivity.kt` code according to the user's change request (which may be in Bangla or English).
+            Return a JSON object with EXACTLY two string fields: "kotlinCode" and "previewHtml".
 
             Constraints:
-            1. Keep the exact same `package` declaration and `MainActivity` class name.
-            2. Output ONLY the complete updated Kotlin source code for `MainActivity.kt`. No markdown fences, no explanations.
-            3. Only use standard AndroidX Compose Material 3 + Icons Extended + Kotlin stdlib/coroutines.
+            1. Keep the exact same `package` declaration and `MainActivity` class name in `kotlinCode`.
+            2. Only use standard AndroidX Compose Material 3 + Icons Extended + Kotlin stdlib/coroutines.
+            3. Also output an updated self-contained `previewHtml` matching the updated UI and behavior.
 
             Change Request:
             $instruction
@@ -97,10 +109,10 @@ class GeminiService {
             $currentCode
         """.trimIndent()
 
-        callGemini(apiKey, model, prompt)
+        callGeminiJson(apiKey, model, prompt)
     }
 
-    private fun callGemini(apiKey: String, model: String, prompt: String): Result<String> {
+    private fun callGeminiJson(apiKey: String, model: String, prompt: String): Result<GeneratedAppResult> {
         return try {
             val cleanModel = model.trim().ifEmpty { "gemini-2.5-flash" }
             val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/$cleanModel:generateContent?key=$apiKey"
@@ -123,7 +135,8 @@ class GeminiService {
                 })
                 put("generationConfig", JSONObject().apply {
                     put("temperature", 0.35)
-                    put("maxOutputTokens", 8192)
+                    put("maxOutputTokens", 12288)
+                    put("responseMimeType", "application/json")
                 })
             }
 
@@ -143,8 +156,7 @@ class GeminiService {
             }
 
             val json = JSONObject(responseText)
-            val candidates = json.optJSONArray("candidates")
-            val rawText = candidates
+            val rawText = json.optJSONArray("candidates")
                 ?.optJSONObject(0)
                 ?.optJSONObject("content")
                 ?.optJSONArray("parts")
@@ -156,7 +168,20 @@ class GeminiService {
                 return Result.failure(IllegalStateException("Gemini থেকে কোনো কোড পাওয়া যায়নি।"))
             }
 
-            Result.success(stripMarkdownFences(rawText))
+            val parsed = JSONObject(stripMarkdownFences(rawText))
+            val kotlinCode = parsed.optString("kotlinCode", "").trim()
+            val previewHtml = parsed.optString("previewHtml", "").trim()
+
+            if (kotlinCode.isBlank()) {
+                return Result.failure(IllegalStateException("Gemini থেকে Kotlin কোড পাওয়া যায়নি।"))
+            }
+
+            Result.success(
+                GeneratedAppResult(
+                    kotlinCode = kotlinCode + "\n",
+                    previewHtml = previewHtml
+                )
+            )
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -170,6 +195,6 @@ class GeminiService {
         if (text.endsWith("```")) {
             text = text.substringBeforeLast("```")
         }
-        return text.trim() + "\n"
+        return text.trim()
     }
 }

@@ -15,11 +15,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.appbuilderrr.app.ui.AppBuilderViewModel
+import com.appbuilderrr.app.ui.theme.GlassCard
 
 @Composable
 fun BuildScreen(viewModel: AppBuilderViewModel) {
@@ -47,77 +48,130 @@ fun BuildScreen(viewModel: AppBuilderViewModel) {
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text(
-            text = "GitHub Actions Cloud Build",
+            text = "Export & Build",
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold
         )
-        Text(
-            text = "জেনারেট হওয়া Kotlin প্রজেক্ট সরাসরি আপনার GitHub Repo-তে পুশ হয়ে Gradle দিয়ে আসল .apk তৈরি হবে।",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
 
-        Card(
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text("Target App: ${viewModel.appName}", fontWeight = FontWeight.SemiBold)
-                Text("Package: ${viewModel.packageName}", style = MaterialTheme.typography.bodySmall)
+        // Direct File Manager Export (No GitHub needed)
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        Icons.Rounded.Folder,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.secondary
+                    )
+                    Text(
+                        text = "Direct File Manager Export",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
                 Text(
-                    text = "Repo: ${viewModel.settings.githubRepo.ifBlank { "সেট করা নেই (Settings দেখুন)" }}",
+                    text = "GitHub ছাড়াই সম্পূর্ণ Kotlin Native প্রজেক্ট (.zip) সরাসরি আপনার ফোনের Downloads/AppBuilderRR ফোল্ডারে সেভ করুন।",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Button(
+                    onClick = { viewModel.exportToFileManager() },
+                    enabled = !viewModel.isExporting && viewModel.generatedCode.isNotBlank(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.secondary,
+                        contentColor = Color(0xFF002026)
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                ) {
+                    if (viewModel.isExporting) {
+                        CircularProgressIndicator(
+                            color = Color(0xFF002026),
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text("সেভ হচ্ছে...")
+                    } else {
+                        Icon(Icons.Rounded.Download, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Save to Phone File Manager", fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                viewModel.exportedFilePath?.let { path ->
+                    Text(
+                        text = "সেভ লোকেশন: $path",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFF00E676),
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+        }
+
+        // Optional Cloud APK Build via GitHub Actions
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Cloud APK Compiler (Optional)",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "সরাসরি ইনস্টলযোগ্য .apk পেতে চাইলে GitHub Actions দিয়ে ক্লাউডে কম্পাইল করতে পারেন।",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "Target: ${viewModel.appName} (${viewModel.packageName})",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.secondary
                 )
-            }
-        }
 
-        Button(
-            onClick = { viewModel.pushAndBuildApk() },
-            enabled = !viewModel.isPushingBuild && viewModel.generatedCode.isNotBlank(),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-        ) {
-            if (viewModel.isPushingBuild) {
-                CircularProgressIndicator(color = Color.White, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                Spacer(Modifier.width(10.dp))
-                Text("GitHub-এ কোড পুশ হচ্ছে...")
-            } else {
-                Icon(Icons.Rounded.CloudUpload, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text("Push & Build Native APK", fontWeight = FontWeight.SemiBold)
-            }
-        }
+                Button(
+                    onClick = { viewModel.pushAndBuildApk() },
+                    enabled = !viewModel.isPushingBuild && viewModel.generatedCode.isNotBlank(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                ) {
+                    if (viewModel.isPushingBuild) {
+                        CircularProgressIndicator(color = Color.White, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Text("GitHub-এ পুশ হচ্ছে...")
+                    } else {
+                        Icon(Icons.Rounded.CloudUpload, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Build .APK via GitHub")
+                    }
+                }
 
-        OutlinedButton(
-            onClick = { viewModel.refreshBuildStatus() },
-            enabled = !viewModel.isRefreshingStatus,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            if (viewModel.isRefreshingStatus) {
-                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                Spacer(Modifier.width(8.dp))
-                Text("চেক করা হচ্ছে...")
-            } else {
-                Icon(Icons.Rounded.Refresh, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text("Refresh Build Status")
+                OutlinedButton(
+                    onClick = { viewModel.refreshBuildStatus() },
+                    enabled = !viewModel.isRefreshingStatus,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (viewModel.isRefreshingStatus) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Text("চেক করা হচ্ছে...")
+                    } else {
+                        Icon(Icons.Rounded.Refresh, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Refresh Build Status")
+                    }
+                }
             }
         }
 
         if (build != null) {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
+            GlassCard(modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         text = "Build Run #${build.runId}",
                         style = MaterialTheme.typography.titleMedium,

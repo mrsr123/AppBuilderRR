@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import com.appbuilderrr.app.data.AndroidProjectTemplate
 import com.appbuilderrr.app.data.AppSettingsStore
 import com.appbuilderrr.app.data.BuilderSettings
+import com.appbuilderrr.app.data.ProjectExporter
 import com.appbuilderrr.app.network.GeminiService
 import com.appbuilderrr.app.network.GitHubBuildService
 import com.appbuilderrr.app.network.GitHubBuildStatus
@@ -32,15 +33,20 @@ class AppBuilderViewModel(application: Application) : AndroidViewModel(applicati
     var primaryColorHex by mutableStateOf("#7C4DFF")
 
     var generatedCode by mutableStateOf("")
+    var previewHtml by mutableStateOf("")
     var refinePrompt by mutableStateOf("")
 
     var isGenerating by mutableStateOf(false)
+        private set
+    var isExporting by mutableStateOf(false)
         private set
     var isPushingBuild by mutableStateOf(false)
         private set
     var isRefreshingStatus by mutableStateOf(false)
         private set
 
+    var exportedFilePath by mutableStateOf<String?>(null)
+        private set
     var buildStatus by mutableStateOf<GitHubBuildStatus?>(null)
         private set
     var lastCommitSha by mutableStateOf<String?>(null)
@@ -90,9 +96,10 @@ class AppBuilderViewModel(application: Application) : AndroidViewModel(applicati
             )
             isGenerating = false
 
-            result.onSuccess { code ->
-                generatedCode = code
-                statusMessage = "Kotlin Native কোড তৈরি হয়েছে!"
+            result.onSuccess { generated ->
+                generatedCode = generated.kotlinCode
+                previewHtml = generated.previewHtml
+                statusMessage = "Kotlin Native অ্যাপ ও লাইভ প্রিভিউ তৈরি হয়েছে!"
                 onSuccess()
             }.onFailure { err ->
                 errorMessage = err.message ?: "কোড জেনারেট করতে সমস্যা হয়েছে।"
@@ -118,11 +125,47 @@ class AppBuilderViewModel(application: Application) : AndroidViewModel(applicati
             isGenerating = false
 
             result.onSuccess { updated ->
-                generatedCode = updated
+                generatedCode = updated.kotlinCode
+                if (updated.previewHtml.isNotBlank()) {
+                    previewHtml = updated.previewHtml
+                }
                 refinePrompt = ""
-                statusMessage = "কোড আপডেট হয়েছে!"
+                statusMessage = "অ্যাপ ও প্রিভিউ আপডেট হয়েছে!"
             }.onFailure { err ->
                 errorMessage = err.message ?: "কোড আপডেট করা যায়নি।"
+            }
+        }
+    }
+
+    fun exportToFileManager() {
+        if (generatedCode.isBlank()) {
+            errorMessage = "আগে Create ট্যাব থেকে অ্যাপ জেনারেট করুন।"
+            return
+        }
+
+        val safePackage = AndroidProjectTemplate.sanitizePackageName(packageName)
+        val safeAppName = appName.trim().ifEmpty { "My Native App" }
+        val files = AndroidProjectTemplate.buildProjectFiles(
+            appName = safeAppName,
+            packageName = safePackage,
+            mainActivityCode = generatedCode
+        )
+
+        viewModelScope.launch {
+            isExporting = true
+            clearMessages()
+            val result = ProjectExporter.exportProjectZipToDownloads(
+                context = getApplication(),
+                appName = safeAppName,
+                files = files
+            )
+            isExporting = false
+
+            result.onSuccess { path ->
+                exportedFilePath = path
+                statusMessage = "ফোনের ফাইল ম্যানেজারে সেভ হয়েছে: $path"
+            }.onFailure { err ->
+                errorMessage = err.message ?: "ফাইল ম্যানেজারে সেভ করা যায়নি।"
             }
         }
     }
